@@ -11,6 +11,39 @@ from csv_analyst import (
     suggest_column_mapping,
 )
 
+FIELD_HELP: dict[str, str] = {
+    "date": (
+        "Select the column with the sale or order date "
+        "(accepts YYYY-MM-DD, YYYY/MM/DD, MM/DD/YYYY, DD/MM/YYYY, or ISO timestamps)."
+    ),
+    "product": "Select the column with the product name, item title, or SKU.",
+    "quantity": "Select the column with the non-negative whole number of units sold.",
+    "unit_price": (
+        "Select the column with the unit price (e.g. price, unit_price) "
+        "or row total revenue (e.g. sales_rev, revenue)."
+    ),
+}
+
+
+def _render_column_mapping(
+    headers: list[str],
+    suggested: dict[str, str],
+) -> dict[str, str]:
+    cols = st.columns(len(REQUIRED_COLUMNS))
+    selected: dict[str, str] = {}
+    for ui_col, req in zip(cols, REQUIRED_COLUMNS):
+        default_choice = suggested.get(req, headers[0])
+        default_index = headers.index(default_choice)
+        selected[req] = ui_col.selectbox(
+            f"Map `{req}`",
+            options=headers,
+            index=default_index,
+            help=FIELD_HELP[req],
+            key=f"map_{req}",
+        )
+    return selected
+
+
 st.set_page_config(page_title="CSV Data Analyst", layout="wide")
 st.title("CSV Data Analyst")
 
@@ -29,36 +62,14 @@ else:
         suggested = suggest_column_mapping(headers)
         needs_manual_mapping = any(col not in suggested for col in REQUIRED_COLUMNS)
 
-        column_mapping: dict[str, str] | None = None
         if needs_manual_mapping:
             st.warning(
                 "Some required columns weren't auto-detected. Map your CSV columns below:"
             )
-            cols = st.columns(len(REQUIRED_COLUMNS))
-            selected: dict[str, str] = {}
-            for ui_col, req in zip(cols, REQUIRED_COLUMNS):
-                default_choice = suggested.get(req, headers[0])
-                default_index = headers.index(default_choice)
-                selected[req] = ui_col.selectbox(
-                    f"Map `{req}`",
-                    options=headers,
-                    index=default_index,
-                    key=f"map_{req}",
-                )
-            column_mapping = selected
+            column_mapping = _render_column_mapping(headers, suggested)
         else:
             with st.expander("Column mapping (auto-detected)", expanded=False):
-                cols = st.columns(len(REQUIRED_COLUMNS))
-                selected = {}
-                for ui_col, req in zip(cols, REQUIRED_COLUMNS):
-                    default_index = headers.index(suggested[req])
-                    selected[req] = ui_col.selectbox(
-                        f"Map `{req}`",
-                        options=headers,
-                        index=default_index,
-                        key=f"map_{req}",
-                    )
-                column_mapping = selected
+                column_mapping = _render_column_mapping(headers, suggested)
 
         try:
             sales = load_sales_csv(raw_bytes, column_mapping=column_mapping)
